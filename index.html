@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- PWA & Mobile App Meta Setup -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AeroDrift 3D" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>AeroDrift 3D - Open World Drone Simulator</title>
+
+  <!-- Tailwind CSS for crisp, responsive UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono for telemetry -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0f172a;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Glassmorphism panels */
+    .glass {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .glass-light {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    /* Virtual Joystick styling */
+    .joystick-zone {
+      position: relative;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.45) 0%, rgba(15, 23, 42, 0.25) 65%, rgba(56, 189, 248, 0.2) 100%);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.3);
+      touch-action: none;
+    }
+
+    .joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 54px;
+      height: 54px;
+      margin-left: -27px;
+      margin-top: -27px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #38bdf8, #0284c7);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.55), inset 0 2px 6px rgba(255, 255, 255, 0.5);
+      pointer-events: none;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .joystick-knob.active {
+      background: radial-gradient(circle at 35% 35%, #7dd3fc, #0369a1);
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.9), inset 0 2px 6px rgba(255, 255, 255, 0.7);
+    }
+
+    /* Boost Button */
+    .boost-btn {
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 0 6px 24px rgba(234, 88, 12, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.4);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .boost-btn:active, .boost-btn.boosting {
+      transform: scale(0.93);
+      filter: brightness(1.18);
+      box-shadow: 0 0 32px rgba(251, 146, 60, 0.85), inset 0 2px 8px rgba(255, 255, 255, 0.7);
+    }
+
+    /* FPV Crosshair & Scanline subtle effect */
+    .fpv-overlay {
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.42) 100%);
+    }
+
+    /* Custom Toast Notification */
+    #toast {
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+
+    /* Responsive tweaks for smaller mobile screens */
+    @media (max-width: 640px) {
+      .joystick-zone {
+        width: 112px;
+        height: 112px;
+      }
+      .joystick-knob {
+        width: 46px;
+        height: 46px;
+        margin-left: -23px;
+        margin-top: -23px;
+      }
+    }
+
+    /* Scrollbar for hangar shop */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.45);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="text-white select-none">
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="game-canvas-container"></div>
+
+  <!-- FPV HUD Overlay (Visible only in First-Person Mode during flight) -->
+  <div id="fpv-overlay" class="fpv-overlay fixed inset-0 z-10 hidden">
+    <!-- Center Crosshair & Artificial Horizon -->
+    <div class="absolute inset-0 flex items-center justify-center">
+      <div id="fpv-horizon" class="relative w-64 h-1 flex items-center justify-between transition-transform duration-75">
+        <div class="w-16 h-0.5 bg-emerald-400/80 shadow"></div>
+        <div class="w-16 h-0.5 bg-emerald-400/80 shadow"></div>
+      </div>
+      <!-- Fixed center reticle -->
+      <div class="absolute w-6 h-6 border border-emerald-400/70 rounded-full flex items-center justify-center">
+        <div class="w-1 h-1 bg-emerald-400 rounded-full"></div>
+      </div>
+    </div>
+    <!-- FPV Mode Label -->
+    <div class="absolute bottom-24 left-1/2 -translate-x-1/2 text-[11px] font-mono-tech tracking-[0.25em] text-emerald-300/90 bg-black/30 px-3 py-0.5 rounded-full border border-emerald-400/30">
+      FPV LINK ● LIVE
+    </div>
+  </div>
+
+  <!-- Toast Notification (replaces alert()) -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-3">
+    <div id="toast-inner" class="glass px-4 py-2 rounded-full text-sm font-semibold text-white flex items-center gap-2 border border-sky-400/40 shadow-lg">
+      <span id="toast-text">Calibrated</span>
+    </div>
+  </div>
+
+  <!-- ACTIVE FLIGHT HUD -->
+  <div id="flight-hud" class="fixed inset-0 z-20 pointer-events-none hidden flex-col justify-between p-3 sm:p-4">
+
+    <!-- Top Row: Minimap (Left) | Coins & Checkpoints (Center) | Buttons (Right) -->
+    <div class="flex items-start justify-between gap-2 w-full">
+      <!-- Top-Left Live Minimap -->
+      <div class="pointer-events-auto flex flex-col items-start gap-1.5">
+        <div class="relative rounded-2xl overflow-hidden glass border border-sky-400/30 shadow-xl w-28 h-28 sm:w-36 sm:h-36">
+          <canvas id="minimap-canvas" class="w-full h-full block"></canvas>
+          <div class="absolute bottom-1 left-2 text-[9px] font-mono-tech tracking-wider text-sky-200/80 uppercase">Radar</div>
+        </div>
+        <!-- Compact Telemetry under minimap -->
+        <div class="glass rounded-xl px-2.5 py-1.5 flex items-center gap-3 text-[11px] font-mono-tech">
+          <div><span class="text-slate-400">ALT</span> <span id="hud-alt" class="text-sky-300 font-bold">0m</span></div>
+          <div><span class="text-slate-400">SPD</span> <span id="hud-spd" class="text-emerald-300 font-bold">0</span></div>
+        </div>
+      </div>
+
+      <!-- Top-Center Stats -->
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <div class="glass rounded-2xl px-3 sm:px-4 py-1.5 flex items-center gap-2">
+          <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/><text x="12" y="16" text-anchor="middle" fill="#78350f" font-size="11" font-weight="bold">$</text></svg>
+          <span id="hud-coins" class="font-mono-tech font-bold text-sm sm:text-base text-amber-300">0</span>
+        </div>
+        <div class="glass rounded-2xl px-3 sm:px-4 py-1.5 flex items-center gap-2">
+          <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
+          <span id="hud-checkpoints" class="font-mono-tech font-bold text-sm sm:text-base text-emerald-300">0</span>
+        </div>
+      </div>
+
+      <!-- Top-Right Action Buttons -->
+      <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-camera" title="Toggle Camera (C)" class="glass hover:bg-white/20 active:scale-95 transition p-2.5 sm:px-3 sm:py-2 rounded-xl flex items-center gap-1.5 text-xs font-semibold">
+          <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+          <span id="cam-label" class="hidden sm:inline">3RD</span>
+        </button>
+        <button id="btn-pause" title="Pause (P/Esc)" class="glass hover:bg-white/20 active:scale-95 transition p-2.5 rounded-xl">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <button id="btn-hud-home" title="Home Menu" class="glass hover:bg-white/20 active:scale-95 transition p-2.5 rounded-xl">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Left Joystick | Right Boost + Right Joystick -->
+    <div class="flex items-end justify-between w-full pb-1 sm:pb-2">
+      <!-- Left Joystick: Altitude (Up/Down) + Yaw (Left/Right) -->
+      <div class="pointer-events-auto flex flex-col items-center gap-1.5">
+        <div id="joy-left" class="joystick-zone">
+          <!-- Subtle directional arrows -->
+          <div class="absolute top-2 left-1/2 -translate-x-1/2 text-[10px] text-white/50">▲</div>
+          <div class="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] text-white/50">▼</div>
+          <div class="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-white/50">↺</div>
+          <div class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-white/50">↻</div>
+          <div id="joy-left-knob" class="joystick-knob"></div>
+        </div>
+        <div class="text-[10px] font-semibold tracking-wider uppercase text-white/75 glass px-2.5 py-0.5 rounded-full">
+          ALT / YAW
+        </div>
+      </div>
+
+      <!-- Right Side: Boost Button + Right Joystick -->
+      <div class="pointer-events-auto flex items-end gap-3 sm:gap-4">
+        <!-- Boost Button with Stamina Bar -->
+        <div class="flex flex-col items-center gap-1.5 mb-2">
+          <button id="btn-boost" class="boost-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center text-white font-extrabold tracking-wide text-xs sm:text-sm">
+            <svg class="w-5 h-5 sm:w-6 sm:h-6 mb-0.5" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            BOOST
+          </button>
+          <div class="w-16 sm:w-20 h-2 bg-slate-900/80 rounded-full overflow-hidden border border-white/20">
+            <div id="boost-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-75" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <!-- Right Joystick: Forward/Backward/Left/Right -->
+        <div class="flex flex-col items-center gap-1.5">
+          <div id="joy-right" class="joystick-zone">
+            <div class="absolute top-2 left-1/2 -translate-x-1/2 text-[10px] text-white/50">▲</div>
+            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] text-white/50">▼</div>
+            <div class="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-white/50">◄</div>
+            <div class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-white/50">►</div>
+            <div id="joy-right-knob" class="joystick-knob"></div>
+          </div>
+          <div class="text-[10px] font-semibold tracking-wider uppercase text-white/75 glass px-2.5 py-0.5 rounded-full">
+            MOVE
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOME MENU OVERLAY -->
+  <div id="home-menu" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-gradient-to-b from-slate-950/35 via-transparent to-slate-950/65">
+    <div class="glass rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-white/20 shadow-2xl">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-semibold tracking-widest uppercase mb-3">
+        Open World 3D Simulator
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-white via-sky-200 to-cyan-300 bg-clip-text text-transparent">
+        AeroDrift 3D
+      </h1>
+      <p class="text-slate-300 text-sm mt-2 mb-5">
+        Fly through glowing checkpoints between industrial chimneys, earn coins, and upgrade your fleet.
+      </p>
+
+      <!-- Coins & Current Drone badge -->
+      <div class="flex items-center justify-center gap-3 mb-6">
+        <div class="glass-light rounded-2xl px-4 py-2 flex items-center gap-2">
+          <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/><text x="12" y="16" text-anchor="middle" fill="#78350f" font-size="11" font-weight="bold">$</text></svg>
+          <span id="home-coins" class="font-mono-tech font-bold text-amber-300 text-lg">0</span>
+        </div>
+        <div class="glass-light rounded-2xl px-4 py-2 text-xs text-left">
+          <div class="text-slate-400 uppercase tracking-wider text-[10px]">Active Drone</div>
+          <div id="home-drone-name" class="font-bold text-sky-300">Scout X1</div>
+        </div>
+      </div>
+
+      <!-- Primary Actions -->
+      <div class="flex flex-col gap-3">
+        <button id="btn-play" class="w-full py-3.5 rounded-2xl font-bold text-base bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.98] transition shadow-lg shadow-sky-500/30 flex items-center justify-center gap-2">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          TAKE OFF
+        </button>
+        <button id="btn-open-hangar" class="w-full py-3 rounded-2xl font-semibold text-sm glass-light hover:bg-white/20 active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          HANGAR &amp; UPGRADES
+        </button>
+      </div>
+
+      <!-- Controls Quick Guide -->
+      <div class="mt-5 pt-4 border-t border-white/10 text-[11px] text-slate-300 grid grid-cols-2 gap-2 text-left">
+        <div><span class="text-sky-300 font-semibold">Touch:</span> Dual Joysticks + Boost</div>
+        <div><span class="text-sky-300 font-semibold">Move:</span> W A S D</div>
+        <div><span class="text-sky-300 font-semibold">Alt / Yaw:</span> Arrow Keys</div>
+        <div><span class="text-sky-300 font-semibold">Boost / Cam:</span> Shift / C</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MENU OVERLAY -->
+  <div id="pause-menu" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass rounded-3xl p-6 max-w-sm w-full border border-white/20 text-center shadow-2xl">
+      <h2 class="text-2xl font-extrabold tracking-tight mb-1">Flight Paused</h2>
+      <p class="text-xs text-slate-300 mb-5">Adjust your drone or return to the hangar.</p>
+
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-resume" class="w-full py-3 rounded-xl font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 transition">
+          Resume Flight
+        </button>
+        <button id="btn-calibrate" class="w-full py-2.5 rounded-xl font-semibold text-sm glass-light hover:bg-white/20 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Calibrate Drone
+        </button>
+        <button id="btn-pause-hangar" class="w-full py-2.5 rounded-xl font-semibold text-sm glass-light hover:bg-white/20 transition">
+          Hangar &amp; Upgrades
+        </button>
+        <button id="btn-reset-pos" class="w-full py-2.5 rounded-xl font-semibold text-sm glass-light hover:bg-white/20 transition">
+          Reset Spawn Position
+        </button>
+        <button id="btn-toggle-sound" class="w-full py-2.5 rounded-xl font-semibold text-sm glass-light hover:bg-white/20 transition">
+          Sound: ON
+        </button>
+        <button id="btn-pause-home" class="w-full py-2.5 rounded-xl font-semibold text-sm bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 transition mt-1">
+          Return to Home Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HANGAR / SHOP OVERLAY -->
+  <div id="hangar-menu" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-white/20 overflow-hidden shadow-2xl">
+      <!-- Header -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-white/10">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-extrabold">Hangar &amp; Upgrades</h2>
+          <p class="text-xs text-slate-300">Spend coins earned from checkpoints</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="glass-light px-3.5 py-1.5 rounded-full flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/><text x="12" y="16" text-anchor="middle" fill="#78350f" font-size="11" font-weight="bold">$</text></svg>
+            <span id="hangar-coins" class="font-mono-tech font-bold text-amber-300">0</span>
+          </div>
+          <button id="btn-close-hangar" class="p-2 rounded-xl glass-light hover:bg-white/20 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Content -->
+      <div class="overflow-y-auto custom-scroll p-5 space-y-6">
+        <!-- Upgrades Section -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-widest text-sky-300 mb-3">Performance Upgrades</h3>
+          <div id="upgrades-list" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Drones Section -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-widest text-amber-300 mb-3">Drone Fleet</h3>
+          <div id="drones-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. PERSISTENT DATA, DRONE CATALOG & UPGRADE DEFINITIONS
+     *************************************************************************/
+    const SAVE_KEY = 'aerodrift_3d_save_v1';
+
+    const DRONE_CATALOG = [
+      {
+        id: 'scout',
+        name: 'Scout X1',
+        desc: 'Balanced starter quadcopter. Smooth and reliable.',
+        price: 0,
+        speedMult: 1.0,
+        boostMult: 1.0,
+        agilityMult: 1.0,
+        bodyColor: 0xe2e8f0,
+        accentColor: 0x0ea5e9,
+        ledColor: 0x38bdf8,
+        arms: 4,
+        scale: 1.0
+      },
+      {
+        id: 'aero',
+        name: 'Aero Pro',
+        desc: 'Sleek aerodynamic frame with upgraded motors and boost.',
+        price: 250,
+        speedMult: 1.25,
+        boostMult: 1.25,
+        agilityMult: 1.18,
+        bodyColor: 0xf97316,
+        accentColor: 0x1e293b,
+        ledColor: 0xfbbf24,
+        arms: 4,
+        scale: 1.05
+      },
+      {
+        id: 'phantom',
+        name: 'Phantom Carbon',
+        desc: 'High-speed FPV racer with carbon finish and neon LEDs.',
+        price: 600,
+        speedMult: 1.5,
+        boostMult: 1.4,
+        agilityMult: 1.45,
+        bodyColor: 0x1e293b,
+        accentColor: 0x10b981,
+        ledColor: 0x34d399,
+        arms: 4,
+        scale: 0.95
+      },
+      {
+        id: 'titan',
+        name: 'Titan Heavy',
+        desc: 'Industrial hexacopter with maximum stability & thrust.',
+        price: 1100,
+        speedMult: 1.65,
+        boostMult: 1.7,
+        agilityMult: 1.35,
+        bodyColor: 0x334155,
+        accentColor: 0xf43f5e,
+        ledColor: 0xfb7185,
+        arms: 6,
+        scale: 1.22
+      }
+    ];
+
+    const UPGRADE_DEFS = [
+      { id: 'speed', name: 'Speed', desc: 'Max flight & climb speed', baseCost: 100, stepCost: 90, maxLevel: 5 },
+      { id: 'battery', name: 'Boost Battery', desc: 'Capacity & recharge rate', baseCost: 90, stepCost: 80, maxLevel: 5 },
+      { id: 'handling', name: 'Handling', desc: 'Agility & stabilization', baseCost: 80, stepCost: 75, maxLevel: 5 }
+    ];
+
+    let saveData = loadSaveData();
+
+    function loadSaveData() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            coins: typeof parsed.coins === 'number' ? parsed.coins : 0,
+            checkpointsPassed: typeof parsed.checkpointsPassed === 'number' ? parsed.checkpointsPassed : 0,
+            ownedDrones: Array.isArray(parsed.ownedDrones) ? parsed.ownedDrones : ['scout'],
+            selectedDrone: parsed.selectedDrone || 'scout',
+            upgrades: parsed.upgrades || { speed: 1, battery: 1, handling: 1 },
+            soundEnabled: parsed.soundEnabled !== false
+          };
+        }
+      } catch (e) {
+        console.warn('Could not read save data:', e);
+      }
+      return {
+        coins: 0,
+        checkpointsPassed: 0,
+        ownedDrones: ['scout'],
+        selectedDrone: 'scout',
+        upgrades: { speed: 1, battery: 1, handling: 1 },
+        soundEnabled: true
+      };
+    }
+
+    function persistSave() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
+      } catch (e) {
+        console.warn('Could not save data:', e);
+      }
+    }
+
+    function getActiveDroneSpec() {
+      return DRONE_CATALOG.find(d => d.id === saveData.selectedDrone) || DRONE_CATALOG[0];
+    }
+
+    /*************************************************************************
+     * 2. WEB AUDIO API SOUND EFFECTS (No external audio files)
+     *************************************************************************/
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!saveData.soundEnabled) return null;
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playChime() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + i * 0.06);
+        gain.gain.setValueAtTime(0.001, now + i * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.06 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.06);
+        osc.stop(now + i * 0.06 + 0.3);
+      });
+    }
+
+    function playThud() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    }
+
+    function playClick() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.05);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+
+    /*************************************************************************
+     * 3. THREE.JS SCENE, LIGHTING, OPEN WORLD & OBSTACLES
+     *************************************************************************/
+    const WORLD_HALF = 260;
+    let scene, camera, renderer;
+    let droneGroup, droneBodyMesh;
+    let propellers = [];
+    let obstacles = []; // { type: 'cylinder'|'box', x, z, radius?, width?, depth?, height }
+    let smokeParticles = [];
+    let checkpoints = []; // { mesh, x, y, z, radius, active, collected }
+    let activeCheckpointIdx = 0;
+
+    // Drone physics state
+    const droneState = {
+      pos: new THREE.Vector3(0, 12, 0),
+      vel: new THREE.Vector3(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      boost: 100,
+      isBoosting: false,
+      cameraMode: '3RD', // '3RD' or 'FPV'
+      shakeTime: 0,
+      shakeIntensity: 0
+    };
+
+    // Input state
+    const inputState = {
+      leftX: 0,  // yaw
+      leftY: 0,  // altitude throttle (+up, -down)
+      rightX: 0, // strafe left/right
+      rightY: 0, // forward/back
+      boostBtn: false,
+      keys: {}
+    };
+
+    let gameMode = 'HOME'; // 'HOME' | 'PLAYING' | 'PAUSED' | 'HANGAR'
+    let previousModeBeforeHangar = 'HOME';
+    let lastTime = 0;
+    let collisionCooldown = 0;
+
+    function initScene() {
+      const container = document.getElementById('game-canvas-container');
+      scene = new THREE.Scene();
+
+      // Sunlit sky blue background & atmospheric fog
+      scene.background = new THREE.Color(0x9bd0f5);
+      scene.fog = new THREE.FogExp2(0xb8dcf5, 0.0024);
+
+      camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.2, 650);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lighting: Hemisphere + Warm Sun Directional Light
+      const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x5c6b54, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.3);
+      sunLight.position.set(120, 180, 90);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 20;
+      sunLight.shadow.camera.far = 420;
+      const d = 180;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      // Build open world
+      buildSkyDome();
+      buildTerrainAndRoads();
+      buildIndustrialChimneys();
+      buildBuildings();
+      buildTrees();
+      buildCheckpoints();
+      buildDroneMesh(getActiveDroneSpec());
+
+      // Window resize listener
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function buildSkyDome() {
+      const skyGeo = new THREE.SphereGeometry(520, 24, 16);
+      const canvas = document.createElement('canvas');
+      canvas.width = 2;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, '#1d4ed8');
+      grad.addColorStop(0.45, '#60a5fa');
+      grad.addColorStop(0.75, '#bae6fd');
+      grad.addColorStop(1.0, '#e0f2fe');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 2, 256);
+      const skyTex = new THREE.CanvasTexture(canvas);
+      const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
+      scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+      // Glowing Sun Disc
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(16, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfff7cc, fog: false })
+      );
+      sunMesh.position.set(190, 260, 140);
+      scene.add(sunMesh);
+    }
+
+    function buildTerrainAndRoads() {
+      // Main ground plane
+      const groundGeo = new THREE.PlaneGeometry(WORLD_HALF * 2.4, WORLD_HALF * 2.4);
+      const groundMat = new THREE.MeshStandardMaterial({
+        color: 0x4f7745,
+        roughness: 0.92,
+        metalness: 0.02
+      });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Asphalt road network (cross roads + outer ring visual)
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+      const roadPositions = [-90, 0, 90];
+      roadPositions.forEach(p => {
+        const roadZ = new THREE.Mesh(new THREE.PlaneGeometry(14, WORLD_HALF * 2), roadMat);
+        roadZ.rotation.x = -Math.PI / 2;
+        roadZ.position.set(p, 0.04, 0);
+        roadZ.receiveShadow = true;
+        scene.add(roadZ);
+
+        const roadX = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_HALF * 2, 14), roadMat);
+        roadX.rotation.x = -Math.PI / 2;
+        roadX.position.set(0, 0.05, p);
+        roadX.receiveShadow = true;
+        scene.add(roadX);
+
+        // Dashed center lines
+        for (let s = -WORLD_HALF + 20; s < WORLD_HALF - 20; s += 20) {
+          const dashZ = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 8), stripeMat);
+          dashZ.rotation.x = -Math.PI / 2;
+          dashZ.position.set(p, 0.06, s);
+          scene.add(dashZ);
+
+          const dashX = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.4), stripeMat);
+          dashX.rotation.x = -Math.PI / 2;
+          dashX.position.set(s, 0.06, p);
+          scene.add(dashX);
+        }
+      });
+
+      // Launch pad at origin
+      const padMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(7, 7.5, 0.25, 24),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+      );
+      padMesh.position.set(0, 0.12, 0);
+      padMesh.receiveShadow = true;
+      scene.add(padMesh);
+
+      const padRing = new THREE.Mesh(
+        new THREE.RingGeometry(4.8, 5.6, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      padRing.rotation.x = -Math.PI / 2;
+      padRing.position.set(0, 0.26, 0);
+      scene.add(padRing);
+    }
+
+    function buildIndustrialChimneys() {
+      const chimneySpecs = [
+        { x: -45, z: -45, rBottom: 4.8, rTop: 2.8, h: 62 },
+        { x: 48, z: -55, rBottom: 5.2, rTop: 3.1, h: 74 },
+        { x: -135, z: -30, rBottom: 5.5, rTop: 3.2, h: 82 },
+        { x: 130, z: 35, rBottom: 4.8, rTop: 2.9, h: 68 },
+        { x: -55, z: 125, rBottom: 5.6, rTop: 3.3, h: 78 },
+        { x: 55, z: 135, rBottom: 4.6, rTop: 2.6, h: 58 },
+        { x: 135, z: -130, rBottom: 6.0, rTop: 3.5, h: 90 },
+        { x: -140, z: 120, rBottom: 5.2, rTop: 3.0, h: 72 },
+        { x: 0, z: -150, rBottom: 5.5, rTop: 3.2, h: 85 },
+        { x: 165, z: -45, rBottom: 4.9, rTop: 2.9, h: 66 }
+      ];
+
+      const brickMat = new THREE.MeshStandardMaterial({ color: 0x9a4b3d, roughness: 0.9 });
+      const stripeRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.7 });
+      const stripeWhite = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 });
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+      const smokeGeo = new THREE.DodecahedronGeometry(2.4, 0);
+
+      chimneySpecs.forEach(c => {
+        const group = new THREE.Group();
+        group.position.set(c.x, 0, c.z);
+
+        // Concrete base
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(c.rBottom * 1.15, c.rBottom * 1.25, 6, 16), baseMat);
+        base.position.y = 3;
+        base.castShadow = true;
+        base.receiveShadow = true;
+        group.add(base);
+
+        // Main tapered shaft
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(c.rTop, c.rBottom, c.h, 16), brickMat);
+        shaft.position.y = c.h / 2;
+        shaft.castShadow = true;
+        shaft.receiveShadow = true;
+        group.add(shaft);
+
+        // Aviation warning stripes near the top
+        for (let i = 0; i < 3; i++) {
+          const bandY = c.h - 3 - i * 4.5;
+          const t = bandY / c.h;
+          const rAtY = c.rBottom + (c.rTop - c.rBottom) * t + 0.08;
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(rAtY, rAtY, 4.2, 16),
+            i % 2 === 0 ? stripeRed : stripeWhite
+          );
+          band.position.y = bandY;
+          group.add(band);
+        }
+
+        scene.add(group);
+
+        // Register strict bounding cylinder collision (slightly padded for safety)
+        obstacles.push({
+          type: 'cylinder',
+          x: c.x,
+          z: c.z,
+          radius: c.rBottom * 1.05,
+          height: c.h
+        });
+
+        // Create rising animated smoke particles for this chimney
+        for (let s = 0; s < 6; s++) {
+          const sMat = new THREE.MeshBasicMaterial({
+            color: 0xe2e8f0,
+            transparent: true,
+            opacity: 0.45
+          });
+          const p = new THREE.Mesh(smokeGeo, sMat);
+          const phase = s / 6;
+          p.position.set(c.x, c.h + phase * 36, c.z);
+          scene.add(p);
+          smokeParticles.push({
+            mesh: p,
+            originX: c.x,
+            originY: c.h + 1,
+            originZ: c.z,
+            phase: phase,
+            speed: 0.14 + Math.random() * 0.06,
+            driftX: 12 + Math.random() * 8
+          });
+        }
+      });
+    }
+
+    function buildBuildings() {
+      const buildingSpecs = [
+        { x: -45, z: -22, w: 22, d: 16, h: 14, color: 0x64748b },
+        { x: 48, z: -30, w: 26, d: 18, h: 16, color: 0x475569 },
+        { x: -135, z: 12, w: 28, d: 22, h: 18, color: 0x52525b },
+        { x: 130, z: 68, w: 24, d: 20, h: 20, color: 0x334155 },
+        { x: -45, z: 45, w: 20, d: 20, h: 26, color: 0x64748b },
+        { x: 45, z: 45, w: 18, d: 18, h: 32, color: 0x475569 },
+        { x: -135, z: -120, w: 26, d: 26, h: 22, color: 0x52525b },
+        { x: 135, z: -90, w: 22, d: 22, h: 28, color: 0x3f3f46 },
+        { x: -55, z: 160, w: 30, d: 20, h: 16, color: 0x64748b },
+        { x: 55, z: 165, w: 24, d: 18, h: 18, color: 0x475569 },
+        { x: 125, z: 135, w: 22, d: 22, h: 24, color: 0x334155 },
+        { x: -165, z: 55, w: 20, d: 26, h: 19, color: 0x52525b },
+        { x: 0, z: 135, w: 28, d: 16, h: 15, color: 0x64748b }
+      ];
+
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+      buildingSpecs.forEach(b => {
+        const bMat = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.78 });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), bMat);
+        mesh.position.set(b.x, b.h / 2, b.z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+
+        // Roof trim
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 0.8, b.d + 0.6), roofMat);
+        roof.position.set(b.x, b.h + 0.4, b.z);
+        scene.add(roof);
+
+        // Register AABB collision
+        obstacles.push({
+          type: 'box',
+          x: b.x,
+          z: b.z,
+          width: b.w,
+          depth: b.d,
+          height: b.h + 0.8
+        });
+      });
+    }
+
+    function buildTrees() {
+      const trunkGeo = new THREE.CylinderGeometry(0.45, 0.65, 4.5, 6);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+      const foliageGeo = new THREE.ConeGeometry(3.2, 8.5, 7);
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.85 });
+
+      let placed = 0;
+      let attempts = 0;
+      while (placed < 85 && attempts < 400) {
+        attempts++;
+        const x = (Math.random() - 0.5) * WORLD_HALF * 1.85;
+        const z = (Math.random() - 0.5) * WORLD_HALF * 1.85;
+
+        // Keep away from launch pad & roads
+        if (Math.hypot(x, z) < 22) continue;
+        if (Math.abs(x) < 11 || Math.abs(z) < 11) continue;
+        if (Math.abs(Math.abs(x) - 90) < 11 || Math.abs(Math.abs(z) - 90) < 11) continue;
+
+        // Keep away from buildings/chimneys
+        let blocked = false;
+        for (const o of obstacles) {
+          if (Math.hypot(x - o.x, z - o.z) < 18) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        const s = 0.8 + Math.random() * 0.7;
+        group.scale.set(s, s, s);
+
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 2.25;
+        trunk.castShadow = true;
+        group.add(trunk);
+
+        const leaves = new THREE.Mesh(foliageGeo, foliageMat);
+        leaves.position.y = 7.2;
+        leaves.castShadow = true;
+        group.add(leaves);
+
+        scene.add(group);
+        placed++;
+      }
+    }
+
+    function buildCheckpoints() {
+      const cpCoords = [
+        { x: 0, y: 18, z: -40 },
+        { x: 48, y: 42, z: -90 },
+        { x: 0, y: 58, z: -130 },
+        { x: -45, y: 46, z: -78 },
+        { x: -95, y: 36, z: -30 },
+        { x: -110, y: 52, z: 35 },
+        { x: -45, y: 42, z: 85 },
+        { x: 0, y: 28, z: 95 },
+        { x: 55, y: 40, z: 95 },
+        { x: 110, y: 50, z: 50 },
+        { x: 115, y: 44, z: -15 },
+        { x: 85, y: 32, z: -60 }
+      ];
+
+      const ringGeo = new THREE.TorusGeometry(6.5, 0.55, 12, 32);
+
+      cpCoords.forEach((pt, idx) => {
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.7,
+          roughness: 0.25,
+          metalness: 0.5
+        });
+        const mesh = new THREE.Mesh(ringGeo, mat);
+        mesh.position.set(pt.x, pt.y, pt.z);
+        mesh.rotation.y = (idx * 0.7) % Math.PI;
+        scene.add(mesh);
+
+        checkpoints.push({
+          mesh,
+          x: pt.x,
+          y: pt.y,
+          z: pt.z,
+          radius: 7.2,
+          reward: 50 + (idx % 3) * 25
+        });
+      });
+
+      updateCheckpointVisuals();
+    }
+
+    function updateCheckpointVisuals() {
+      checkpoints.forEach((cp, idx) => {
+        const isActive = idx === activeCheckpointIdx;
+        cp.mesh.material.color.setHex(isActive ? 0x34d399 : 0xfbbf24);
+        cp.mesh.material.emissive.setHex(isActive ? 0x10b981 : 0x92400e);
+        cp.mesh.material.emissiveIntensity = isActive ? 1.2 : 0.35;
+        cp.mesh.scale.setScalar(isActive ? 1.15 : 0.9);
+      });
+    }
+
+    function buildDroneMesh(spec) {
+      if (droneGroup) {
+        scene.remove(droneGroup);
+      }
+      propellers = [];
+      droneGroup = new THREE.Group();
+      droneBodyMesh = new THREE.Group();
+      droneGroup.add(droneBodyMesh);
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: spec.bodyColor, roughness: 0.35, metalness: 0.55 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: spec.accentColor, roughness: 0.4, metalness: 0.5 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: spec.ledColor });
+      const propMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+
+      // Central fuselage
+      const core = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.38, 1.8), bodyMat);
+      core.castShadow = true;
+      droneBodyMesh.add(core);
+
+      // Top canopy
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.24, 1.1), accentMat);
+      canopy.position.set(0, 0.26, -0.1);
+      droneBodyMesh.add(canopy);
+
+      // Front camera lens (direction indicator)
+      const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.25, 12), ledMat);
+      camLens.rotation.x = Math.PI / 2;
+      camLens.position.set(0, 0.0, -0.95);
+      droneBodyMesh.add(camLens);
+
+      // Landing skids
+      const skidGeo = new THREE.BoxGeometry(0.08, 0.08, 1.6);
+      [-0.55, 0.55].forEach(sx => {
+        const skid = new THREE.Mesh(skidGeo, accentMat);
+        skid.position.set(sx, -0.45, 0);
+        droneBodyMesh.add(skid);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 0.08), accentMat);
+        leg.position.set(sx, -0.25, 0.3);
+        droneBodyMesh.add(leg);
+        const leg2 = leg.clone();
+        leg2.position.z = -0.3;
+        droneBodyMesh.add(leg2);
+      });
+
+      // Arms & spinning propellers (4 for quad, 6 for hexacopter)
+      const armCount = spec.arms || 4;
+      const armLen = armCount === 6 ? 1.55 : 1.4;
+      for (let i = 0; i < armCount; i++) {
+        const angle = (i / armCount) * Math.PI * 2 + Math.PI / armCount;
+        const ax = Math.sin(angle) * armLen;
+        const az = Math.cos(angle) * armLen;
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, armLen), accentMat);
+        arm.position.set(ax * 0.5, 0.05, az * 0.5);
+        arm.rotation.y = angle;
+        arm.castShadow = true;
+        droneBodyMesh.add(arm);
+
+        // Motor housing
+        const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.22, 10), bodyMat);
+        motor.position.set(ax, 0.16, az);
+        droneBodyMesh.add(motor);
+
+        // LED under motor
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), ledMat);
+        led.position.set(ax, -0.02, az);
+        droneBodyMesh.add(led);
+
+        // Spinning blade disc
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.02, 0.12), propMat);
+        blade.position.set(ax, 0.3, az);
+        droneBodyMesh.add(blade);
+        propellers.push(blade);
+      }
+
+      droneGroup.scale.setScalar(spec.scale || 1.0);
+      droneGroup.position.copy(droneState.pos);
+      scene.add(droneGroup);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /*************************************************************************
+     * 4. VIRTUAL JOYSTICKS, BOOST & KEYBOARD CONTROLS
+     *************************************************************************/
+    function setupJoystick(zoneId, knobId, onChange) {
+      const zone = document.getElementById(zoneId);
+      const knob = document.getElementById(knobId);
+      let activeId = null;
+
+      function updateFromPoint(clientX, clientY) {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.38;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        onChange(dx / maxR, -dy / maxR);
+      }
+
+      function resetKnob() {
+        activeId = null;
+        knob.classList.remove('active');
+        knob.style.transform = 'translate(0px, 0px)';
+        onChange(0, 0);
+      }
+
+      // Touch events
+      zone.addEventListener('touchstart', e => {
+        e.preventDefault();
+        ensureAudio();
+        if (activeId === null && e.changedTouches.length > 0) {
+          const t = e.changedTouches[0];
+          activeId = t.identifier;
+          knob.classList.add('active');
+          updateFromPoint(t.clientX, t.clientY);
+        }
+      }, { passive: false });
+
+      zone.addEventListener('touchmove', e => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === activeId) {
+            updateFromPoint(t.clientX, t.clientY);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      zone.addEventListener('touchend', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === activeId) {
+            resetKnob();
+            break;
+          }
+        }
+      });
+      zone.addEventListener('touchcancel', resetKnob);
+
+      // Mouse events
+      zone.addEventListener('mousedown', e => {
+        e.preventDefault();
+        ensureAudio();
+        activeId = 'mouse';
+        knob.classList.add('active');
+        updateFromPoint(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', e => {
+        if (activeId === 'mouse') {
+          updateFromPoint(e.clientX, e.clientY);
+        }
+      });
+      window.addEventListener('mouseup', () => {
+        if (activeId === 'mouse') resetKnob();
+      });
+    }
+
+    function setupControls() {
+      setupJoystick('joy-left', 'joy-left-knob', (x, y) => {
+        inputState.leftX = x;
+        inputState.leftY = y;
+      });
+      setupJoystick('joy-right', 'joy-right-knob', (x, y) => {
+        inputState.rightX = x;
+        inputState.rightY = y;
+      });
+
+      const boostBtn = document.getElementById('btn-boost');
+      const startBoost = e => {
+        e.preventDefault();
+        ensureAudio();
+        inputState.boostBtn = true;
+        boostBtn.classList.add('boosting');
+      };
+      const endBoost = () => {
+        inputState.boostBtn = false;
+        boostBtn.classList.remove('boosting');
+      };
+      boostBtn.addEventListener('touchstart', startBoost, { passive: false });
+      boostBtn.addEventListener('touchend', endBoost);
+      boostBtn.addEventListener('touchcancel', endBoost);
+      boostBtn.addEventListener('mousedown', startBoost);
+      window.addEventListener('mouseup', endBoost);
+
+      window.addEventListener('keydown', e => {
+        inputState.keys[e.code] = true;
+        if (gameMode === 'PLAYING') {
+          if (e.code === 'KeyC') toggleCameraMode();
+          if (e.code === 'KeyP' || e.code === 'Escape') pauseGame();
+        } else if (gameMode === 'PAUSED' && (e.code === 'KeyP' || e.code === 'Escape')) {
+          resumeGame();
+        }
+      });
+      window.addEventListener('keyup', e => {
+        inputState.keys[e.code] = false;
+      });
+    }
+
+    /*************************************************************************
+     * 5. PHYSICS, STRICT COLLISION DETECTION & CHECKPOINTS
+     *************************************************************************/
+    function updatePhysics(dt) {
+      const spec = getActiveDroneSpec();
+      const speedLv = saveData.upgrades.speed || 1;
+      const batLv = saveData.upgrades.battery || 1;
+      const handLv = saveData.upgrades.handling || 1;
+
+      const maxHorizSpeed = (24 + (speedLv - 1) * 4.5) * spec.speedMult;
+      const maxVertSpeed = (16 + (speedLv - 1) * 2.8) * spec.speedMult;
+      const agility = (4.8 + (handLv - 1) * 0.9) * spec.agilityMult;
+      const boostDrain = 32 / (1 + (batLv - 1) * 0.16) / spec.boostMult;
+      const boostRegen = (18 + (batLv - 1) * 4.5) * spec.boostMult;
+
+      // Combine virtual joystick + keyboard
+      let moveForward = inputState.rightY;
+      let moveRight = inputState.rightX;
+      let moveUp = inputState.leftY;
+      let yawInput = inputState.leftX;
+
+      if (inputState.keys['KeyW']) moveForward = 1;
+      if (inputState.keys['KeyS']) moveForward = -1;
+      if (inputState.keys['KeyD']) moveRight = 1;
+      if (inputState.keys['KeyA']) moveRight = -1;
+      if (inputState.keys['ArrowUp']) moveUp = 1;
+      if (inputState.keys['ArrowDown']) moveUp = -1;
+      if (inputState.keys['ArrowLeft']) yawInput = -1;
+      if (inputState.keys['ArrowRight']) yawInput = 1;
+
+      const wantsBoost = inputState.boostBtn || inputState.keys['ShiftLeft'] || inputState.keys['ShiftRight'];
+      const isMoving = Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05 || Math.abs(moveUp) > 0.05;
+
+      if (wantsBoost && droneState.boost > 2 && isMoving) {
+        droneState.isBoosting = true;
+        droneState.boost = Math.max(0, droneState.boost - boostDrain * dt);
+      } else {
+        droneState.isBoosting = false;
+        droneState.boost = Math.min(100, droneState.boost + boostRegen * dt);
+      }
+
+      const boostFactor = droneState.isBoosting ? 1.65 : 1.0;
+
+      // Smooth Yaw rotation
+      droneState.yaw -= yawInput * (1.8 + handLv * 0.15) * dt;
+
+      // Desired world-space velocity from local drone heading
+      const sinY = Math.sin(droneState.yaw);
+      const cosY = Math.cos(droneState.yaw);
+
+      const forwardX = -sinY;
+      const forwardZ = -cosY;
+      const rightX = cosY;
+      const rightZ = -sinY;
+
+      const targetVx = (forwardX * moveForward + rightX * moveRight) * maxHorizSpeed * boostFactor;
+      const targetVz = (forwardZ * moveForward + rightZ * moveRight) * maxHorizSpeed * boostFactor;
+      const targetVy = moveUp * maxVertSpeed * (droneState.isBoosting ? 1.25 : 1.0);
+
+      // Smooth acceleration & automatic self-stabilizing drag
+      const blend = 1 - Math.exp(-agility * dt);
+      droneState.vel.x += (targetVx - droneState.vel.x) * blend;
+      droneState.vel.z += (targetVz - droneState.vel.z) * blend;
+      droneState.vel.y += (targetVy - droneState.vel.y) * blend;
+
+      droneState.pos.x += droneState.vel.x * dt;
+      droneState.pos.y += droneState.vel.y * dt;
+      droneState.pos.z += droneState.vel.z * dt;
+
+      // World boundary clamping
+      const bound = WORLD_HALF - 15;
+      if (droneState.pos.x < -bound) { droneState.pos.x = -bound; droneState.vel.x *= -0.3; }
+      if (droneState.pos.x > bound) { droneState.pos.x = bound; droneState.vel.x *= -0.3; }
+      if (droneState.pos.z < -bound) { droneState.pos.z = -bound; droneState.vel.z *= -0.3; }
+      if (droneState.pos.z > bound) { droneState.pos.z = bound; droneState.vel.z *= -0.3; }
+
+      // Ground & ceiling limits
+      if (droneState.pos.y < 1.3) {
+        droneState.pos.y = 1.3;
+        if (droneState.vel.y < -2) triggerImpact(0.2);
+        droneState.vel.y = Math.max(0, droneState.vel.y);
+      }
+      if (droneState.pos.y > 140) {
+        droneState.pos.y = 140;
+        droneState.vel.y = Math.min(0, droneState.vel.y);
+      }
+
+      // Strict Obstacle Collision Resolution
+      const droneR = 1.65 * (spec.scale || 1.0);
+      if (collisionCooldown > 0) collisionCooldown -= dt;
+
+      for (const o of obstacles) {
+        if (droneState.pos.y - 0.6 > o.height) continue;
+
+        if (o.type === 'cylinder') {
+          const dx = droneState.pos.x - o.x;
+          const dz = droneState.pos.z - o.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = o.radius + droneR;
+          if (dist < minDist) {
+            const nx = dist > 0.001 ? dx / dist : 1;
+            const nz = dist > 0.001 ? dz / dist : 0;
+            droneState.pos.x = o.x + nx * minDist;
+            droneState.pos.z = o.z + nz * minDist;
+            const dot = droneState.vel.x * nx + droneState.vel.z * nz;
+            if (dot < 0) {
+              droneState.vel.x = (droneState.vel.x - 1.5 * dot * nx) * 0.55;
+              droneState.vel.z = (droneState.vel.z - 1.5 * dot * nz) * 0.55;
+              triggerImpact(0.5);
+            }
+          }
+        } else if (o.type === 'box') {
+          const halfW = o.width / 2;
+          const halfD = o.depth / 2;
+          const closestX = Math.max(o.x - halfW, Math.min(droneState.pos.x, o.x + halfW));
+          const closestZ = Math.max(o.z - halfD, Math.min(droneState.pos.z, o.z + halfD));
+          const dx = droneState.pos.x - closestX;
+          const dz = droneState.pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+
+          if (distSq < droneR * droneR) {
+            const dist = Math.sqrt(distSq);
+            if (dist > 0.001) {
+              const nx = dx / dist;
+              const nz = dz / dist;
+              droneState.pos.x = closestX + nx * droneR;
+              droneState.pos.z = closestZ + nz * droneR;
+              const dot = droneState.vel.x * nx + droneState.vel.z * nz;
+              if (dot < 0) {
+                droneState.vel.x = (droneState.vel.x - 1.5 * dot * nx) * 0.55;
+                droneState.vel.z = (droneState.vel.z - 1.5 * dot * nz) * 0.55;
+                triggerImpact(0.45);
+              }
+            } else {
+              // If center inside box, push out along top
+              droneState.pos.y = o.height + 0.9;
+              droneState.vel.y = Math.max(2, droneState.vel.y);
+            }
+          }
+        }
+      }
+
+      // Auto-leveling visual bank (pitch & roll)
+      const targetPitch = -moveForward * 0.34 * (droneState.isBoosting ? 1.25 : 1.0);
+      const targetRoll = -moveRight * 0.36;
+      const tiltBlend = 1 - Math.exp(-9 * dt);
+      droneState.pitch += (targetPitch - droneState.pitch) * tiltBlend;
+      droneState.roll += (targetRoll - droneState.roll) * tiltBlend;
+
+      // Apply transform to drone mesh
+      droneGroup.position.copy(droneState.pos);
+      droneGroup.rotation.set(0, droneState.yaw, 0);
+      droneBodyMesh.rotation.set(droneState.pitch, 0, droneState.roll);
+
+      // Check Checkpoint Pass
+      const activeCP = checkpoints[activeCheckpointIdx];
+      if (activeCP) {
+        const distToCP = Math.hypot(
+          droneState.pos.x - activeCP.x,
+          droneState.pos.y - activeCP.y,
+          droneState.pos.z - activeCP.z
+        );
+        if (distToCP < activeCP.radius) {
+          saveData.coins += activeCP.reward;
+          saveData.checkpointsPassed += 1;
+          persistSave();
+          playChime();
+          showToast(`Checkpoint! +${activeCP.reward} Coins`);
+          activeCheckpointIdx = (activeCheckpointIdx + 1) % checkpoints.length;
+          updateCheckpointVisuals();
+          updateHUDStats();
+        }
+      }
+
+      // Camera FOV warp when boosting
+      const targetFov = droneState.isBoosting ? 78 : 65;
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-8 * dt));
+      camera.updateProjectionMatrix();
+
+      // Update FPV horizon line
+      if (droneState.cameraMode === 'FPV') {
+        const horizon = document.getElementById('fpv-horizon');
+        horizon.style.transform = `rotate(${-droneState.roll * 50}deg) translateY(${droneState.pitch * 80}px)`;
+      }
+
+      // Telemetry HUD
+      document.getElementById('hud-alt').textContent = `${Math.round(droneState.pos.y)}m`;
+      const spd = Math.hypot(droneState.vel.x, droneState.vel.z);
+      document.getElementById('hud-spd').textContent = `${Math.round(spd * 2.2)} km/h`;
+      document.getElementById('boost-bar').style.width = `${Math.round(droneState.boost)}%`;
+    }
+
+    function triggerImpact(intensity) {
+      if (collisionCooldown > 0) return;
+      collisionCooldown = 0.25;
+      droneState.shakeTime = 0.22;
+      droneState.shakeIntensity = intensity;
+      playThud();
+    }
+
+    function updateCamera(dt) {
+      if (gameMode === 'HOME' || gameMode === 'HANGAR') {
+        // Gentle scenic orbit around hovering drone
+        const t = performance.now() * 0.00025;
+        camera.position.set(
+          droneState.pos.x + Math.sin(t) * 14,
+          droneState.pos.y + 4.5,
+          droneState.pos.z + Math.cos(t) * 14
+        );
+        camera.lookAt(droneState.pos.x, droneState.pos.y + 1, droneState.pos.z);
+        return;
+      }
+
+      const sinY = Math.sin(droneState.yaw);
+      const cosY = Math.cos(droneState.yaw);
+
+      if (droneState.cameraMode === '3RD') {
+        const distBack = 9.5;
+        const heightUp = 3.8;
+        const desiredPos = new THREE.Vector3(
+          droneState.pos.x + sinY * distBack,
+          droneState.pos.y + heightUp,
+          droneState.pos.z + cosY * distBack
+        );
+        camera.position.lerp(desiredPos, 1 - Math.exp(-8 * dt));
+        camera.lookAt(
+          droneState.pos.x - sinY * 4,
+          droneState.pos.y + 0.8,
+          droneState.pos.z - cosY * 4
+        );
+      } else {
+        // FPV Mode mounted on front nose
+        const nosePos = new THREE.Vector3(
+          droneState.pos.x - sinY * 1.15,
+          droneState.pos.y + 0.25,
+          droneState.pos.z - cosY * 1.15
+        );
+        camera.position.copy(nosePos);
+        const lookAtPos = new THREE.Vector3(
+          droneState.pos.x - sinY * 25,
+          droneState.pos.y + 0.25 + droneState.pitch * 18,
+          droneState.pos.z - cosY * 25
+        );
+        camera.lookAt(lookAtPos);
+      }
+
+      // Apply brief collision screen shake
+      if (droneState.shakeTime > 0) {
+        droneState.shakeTime -= dt;
+        const s = droneState.shakeIntensity * (droneState.shakeTime / 0.22);
+        camera.position.x += (Math.random() - 0.5) * s * 1.5;
+        camera.position.y += (Math.random() - 0.5) * s * 1.5;
+      }
+    }
+
+    /*************************************************************************
+     * 6. MINIMAP RENDERER (Top-Left Corner)
+     *************************************************************************/
+    function renderMinimap() {
+      const canvas = document.getElementById('minimap-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width = canvas.clientWidth;
+      const h = canvas.height = canvas.clientHeight;
+      const cx = w / 2;
+      const cy = h / 2;
+      const scale = (w * 0.46) / WORLD_HALF;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Background grid
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        ctx.beginPath();
+        ctx.moveTo((w / 4) * i, 0); ctx.lineTo((w / 4) * i, h);
+        ctx.moveTo(0, (h / 4) * i); ctx.lineTo(w, (h / 4) * i);
+        ctx.stroke();
+      }
+
+      // Obstacles (Buildings & Chimneys)
+      obstacles.forEach(o => {
+        const mx = cx + o.x * scale;
+        const mz = cy + o.z * scale;
+        if (o.type === 'cylinder') {
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(mx, mz, Math.max(2.5, o.radius * scale), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#64748b';
+          const rw = Math.max(3, o.width * scale);
+          const rd = Math.max(3, o.depth * scale);
+          ctx.fillRect(mx - rw / 2, mz - rd / 2, rw, rd);
+        }
+      });
+
+      // Checkpoints
+      checkpoints.forEach((cp, idx) => {
+        const mx = cx + cp.x * scale;
+        const mz = cy + cp.z * scale;
+        const isActive = idx === activeCheckpointIdx;
+        ctx.strokeStyle = isActive ? '#34d399' : '#fbbf24';
+        ctx.lineWidth = isActive ? 2.2 : 1.2;
+        ctx.beginPath();
+        ctx.arc(mx, mz, isActive ? 5.2 : 3.2, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      // Player Drone Arrow
+      const px = cx + droneState.pos.x * scale;
+      const pz = cy + droneState.pos.z * scale;
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.rotate(-droneState.yaw);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(4.2, 4.5);
+      ctx.lineTo(0, 2);
+      ctx.lineTo(-4.2, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /*************************************************************************
+     * 7. UI, MENUS, HANGAR & SHOP LOGIC
+     *************************************************************************/
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-3');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-3');
+      }, 2100);
+    }
+
+    function updateHUDStats() {
+      document.getElementById('hud-coins').textContent = saveData.coins;
+      document.getElementById('home-coins').textContent = saveData.coins;
+      document.getElementById('hangar-coins').textContent = saveData.coins;
+      document.getElementById('hud-checkpoints').textContent = saveData.checkpointsPassed;
+      document.getElementById('home-drone-name').textContent = getActiveDroneSpec().name;
+      document.getElementById('btn-toggle-sound').textContent = `Sound: ${saveData.soundEnabled ? 'ON' : 'OFF'}`;
+    }
+
+    function setScreen(mode) {
+      gameMode = mode;
+      document.getElementById('home-menu').classList.toggle('hidden', mode !== 'HOME');
+      document.getElementById('flight-hud').classList.toggle('hidden', mode !== 'PLAYING');
+      document.getElementById('flight-hud').classList.toggle('flex', mode === 'PLAYING');
+
+      const pauseEl = document.getElementById('pause-menu');
+      pauseEl.classList.toggle('hidden', mode !== 'PAUSED');
+      pauseEl.classList.toggle('flex', mode === 'PAUSED');
+
+      const hangarEl = document.getElementById('hangar-menu');
+      hangarEl.classList.toggle('hidden', mode !== 'HANGAR');
+      hangarEl.classList.toggle('flex', mode === 'HANGAR');
+
+      document.getElementById('fpv-overlay').classList.toggle('hidden', !(mode === 'PLAYING' && droneState.cameraMode === 'FPV'));
+      updateHUDStats();
+    }
+
+    function startGame() {
+      ensureAudio();
+      playClick();
+      setScreen('PLAYING');
+    }
+
+    function pauseGame() {
+      playClick();
+      setScreen('PAUSED');
+    }
+
+    function resumeGame() {
+      playClick();
+      setScreen('PLAYING');
+    }
+
+    function toggleCameraMode() {
+      playClick();
+      droneState.cameraMode = droneState.cameraMode === '3RD' ? 'FPV' : '3RD';
+      document.getElementById('cam-label').textContent = droneState.cameraMode;
+      document.getElementById('fpv-overlay').classList.toggle('hidden', !(gameMode === 'PLAYING' && droneState.cameraMode === 'FPV'));
+      showToast(droneState.cameraMode === 'FPV' ? 'First-Person View (FPV)' : 'Third-Person View');
+    }
+
+    function calibrateDrone() {
+      playClick();
+      droneState.vel.set(0, 0, 0);
+      droneState.pitch = 0;
+      droneState.roll = 0;
+      droneBodyMesh.rotation.set(0, 0, 0);
+      showToast('Drone Sensors Calibrated');
+    }
+
+    function resetSpawn() {
+      playClick();
+      droneState.pos.set(0, 12, 0);
+      droneState.vel.set(0, 0, 0);
+      droneState.yaw = 0;
+      droneState.pitch = 0;
+      droneState.roll = 0;
+      droneState.boost = 100;
+      showToast('Reset to Launch Pad');
+      setScreen('PLAYING');
+    }
+
+    function openHangar(fromMode) {
+      playClick();
+      previousModeBeforeHangar = fromMode;
+      renderHangarUI();
+      setScreen('HANGAR');
+    }
+
+    function renderHangarUI() {
+      updateHUDStats();
+      // Upgrades
+      const upList = document.getElementById('upgrades-list');
+      upList.innerHTML = '';
+      UPGRADE_DEFS.forEach(u => {
+        const level = saveData.upgrades[u.id] || 1;
+        const isMax = level >= u.maxLevel;
+        const cost = u.baseCost + (level - 1) * u.stepCost;
+        const canAfford = saveData.coins >= cost;
+
+        const card = document.createElement('div');
+        card.className = 'glass-light rounded-2xl p-4 flex flex-col justify-between gap-3';
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sm">${u.name}</span>
+              <span class="text-[11px] font-mono-tech text-sky-300">LVL ${level}/${u.maxLevel}</span>
+            </div>
+            <p class="text-[11px] text-slate-300 mt-1">${u.desc}</p>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+              <div class="h-full bg-sky-400" style="width:${(level / u.maxLevel) * 100}%"></div>
+            </div>
+          </div>
+          <button class="w-full py-2 rounded-xl text-xs font-bold transition ${
+            isMax
+              ? 'bg-emerald-500/20 text-emerald-300 cursor-default'
+              : canAfford
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                : 'bg-white/10 text-slate-400 cursor-not-allowed'
+          }" ${isMax || !canAfford ? 'disabled' : ''}>
+            ${isMax ? 'MAXED' : `Upgrade • $${cost}`}
+          </button>
+        `;
+        const btn = card.querySelector('button');
+        if (!isMax && canAfford) {
+          btn.onclick = () => {
+            saveData.coins -= cost;
+            saveData.upgrades[u.id] = level + 1;
+            persistSave();
+            playChime();
+            showToast(`${u.name} upgraded to Lv.${level + 1}`);
+            renderHangarUI();
+          };
+        }
+        upList.appendChild(card);
+      });
+
+      // Drones
+      const dList = document.getElementById('drones-list');
+      dList.innerHTML = '';
+      DRONE_CATALOG.forEach(d => {
+        const owned = saveData.ownedDrones.includes(d.id);
+        const selected = saveData.selectedDrone === d.id;
+        const canAfford = saveData.coins >= d.price;
+
+        const card = document.createElement('div');
+        card.className = `glass-light rounded-2xl p-4 flex flex-col justify-between gap-3 border ${selected ? 'border-sky-400' : 'border-transparent'}`;
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-base">${d.name}</span>
+              <span class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded-full bg-white/10 text-slate-200">${d.arms}-Rotor</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1">${d.desc}</p>
+            <div class="flex gap-3 mt-2 text-[11px] font-mono-tech text-slate-300">
+              <span>SPD x${d.speedMult.toFixed(2)}</span>
+              <span>BST x${d.boostMult.toFixed(2)}</span>
+            </div>
+          </div>
+          <button class="w-full py-2 rounded-xl text-xs font-bold transition ${
+            selected
+              ? 'bg-sky-500/30 text-sky-200 border border-sky-400/50 cursor-default'
+              : owned
+                ? 'bg-sky-500 hover:bg-sky-400 text-white'
+                : canAfford
+                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  : 'bg-white/10 text-slate-400 cursor-not-allowed'
+          }" ${selected || (!owned && !canAfford) ? 'disabled' : ''}>
+            ${selected ? 'EQUIPPED' : owned ? 'EQUIP' : `BUY • $${d.price}`}
+          </button>
+        `;
+        const btn = card.querySelector('button');
+        btn.onclick = () => {
+          if (selected) return;
+          if (owned) {
+            saveData.selectedDrone = d.id;
+            persistSave();
+            buildDroneMesh(d);
+            playClick();
+            showToast(`Equipped ${d.name}`);
+            renderHangarUI();
+          } else if (canAfford) {
+            saveData.coins -= d.price;
+            saveData.ownedDrones.push(d.id);
+            saveData.selectedDrone = d.id;
+            persistSave();
+            buildDroneMesh(d);
+            playChime();
+            showToast(`Purchased ${d.name}!`);
+            renderHangarUI();
+          }
+        };
+        dList.appendChild(card);
+      });
+    }
+
+    function wireUIButtons() {
+      document.getElementById('btn-play').onclick = startGame;
+      document.getElementById('btn-open-hangar').onclick = () => openHangar('HOME');
+      document.getElementById('btn-pause-hangar').onclick = () => openHangar('PAUSED');
+      document.getElementById('btn-close-hangar').onclick = () => setScreen(previousModeBeforeHangar);
+      document.getElementById('btn-camera').onclick = toggleCameraMode;
+      document.getElementById('btn-pause').onclick = pauseGame;
+      document.getElementById('btn-resume').onclick = resumeGame;
+      document.getElementById('btn-calibrate').onclick = calibrateDrone;
+      document.getElementById('btn-reset-pos').onclick = resetSpawn;
+      document.getElementById('btn-hud-home').onclick = () => setScreen('HOME');
+      document.getElementById('btn-pause-home').onclick = () => setScreen('HOME');
+      document.getElementById('btn-toggle-sound').onclick = () => {
+        saveData.soundEnabled = !saveData.soundEnabled;
+        persistSave();
+        updateHUDStats();
+        if (saveData.soundEnabled) playClick();
+      };
+    }
+
+    /*************************************************************************
+     * 8. MAIN ANIMATION LOOP
+     *************************************************************************/
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+
+      // Spin propellers continuously
+      const propSpeed = gameMode === 'PLAYING' ? (droneState.isBoosting ? 58 : 34) : 16;
+      propellers.forEach((p, i) => {
+        p.rotation.y += propSpeed * dt * (i % 2 === 0 ? 1 : -1);
+      });
+
+      // Animate rising chimney smoke
+      smokeParticles.forEach(s => {
+        s.phase = (s.phase + s.speed * dt) % 1;
+        s.mesh.position.y = s.originY + s.phase * 42;
+        s.mesh.position.x = s.originX + s.phase * s.driftX;
+        const sc = 0.8 + s.phase * 2.2;
+        s.mesh.scale.setScalar(sc);
+        s.mesh.material.opacity = (1 - s.phase) * 0.42;
+      });
+
+      // Gentle checkpoint rotation
+      checkpoints.forEach((cp, idx) => {
+        cp.mesh.rotation.y += (idx === activeCheckpointIdx ? 1.5 : 0.45) * dt;
+      });
+
+      if (gameMode === 'PLAYING') {
+        updatePhysics(dt);
+        renderMinimap();
+      } else if (gameMode === 'HOME' || gameMode === 'HANGAR') {
+        // Gentle hover bob
+        droneGroup.position.y = droneState.pos.y + Math.sin(now * 0.0025) * 0.35;
+      }
+
+      updateCamera(dt);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      setupControls();
+      wireUIButtons();
+      updateHUDStats();
+      lastTime = performance.now();
+      animate(lastTime);
+    };
+  </script>
+</body>
+</html>
